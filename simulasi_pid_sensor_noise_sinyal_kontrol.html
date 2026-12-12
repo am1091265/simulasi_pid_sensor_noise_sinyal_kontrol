@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi PID, Sensor Noise & Sinyal Kontrol</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background-color: #d8dee9;
+      color: #1e293b;
+    }
+
+    /* Gaya Slider ala MATLAB App Designer */
+    input[type="range"].matlab-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: #b8c2cc;
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].matlab-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 18px;
+      background: #ffffff;
+      border: 1.5px solid #7f8c9a;
+      border-radius: 3px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    input[type="range"].matlab-slider::-webkit-slider-thumb:hover {
+      border-color: #0072bd;
+      background: #f0f7ff;
+    }
+
+    input[type="range"].matlab-slider::-moz-range-thumb {
+      width: 14px;
+      height: 18px;
+      background: #ffffff;
+      border: 1.5px solid #7f8c9a;
+      border-radius: 3px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+
+    /* Garis skala penggaris di bawah slider */
+    .tick-container {
+      position: relative;
+      width: 100%;
+      height: 22px;
+      margin-top: 2px;
+      user-select: none;
+    }
+
+    .tick-mark {
+      position: absolute;
+      top: 0;
+      width: 1px;
+      background-color: #64748b;
+      transform: translateX(-50%);
+    }
+
+    .tick-mark.major {
+      height: 6px;
+    }
+
+    .tick-mark.minor {
+      height: 3.5px;
+      background-color: #94a3b8;
+    }
+
+    .tick-label {
+      position: absolute;
+      top: 7px;
+      transform: translateX(-50%);
+      font-size: 9.5px;
+      color: #334155;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Custom Scrollbar untuk mobile/layar kecil */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-2 sm:p-4 bg-[#cfd6e0]">
+
+  <!-- Jendela Utama Aplikasi bergaya MATLAB App Designer -->
+  <div id="appWindow" class="w-full max-w-[1280px] bg-[#f0f0f0] border border-[#9aa5b4] rounded-md shadow-2xl overflow-hidden flex flex-col">
+    
+    <!-- Title Bar Jendela -->
+    <div class="bg-[#e8eaed] border-b border-[#c5cbd3] px-3.5 py-2 flex items-center justify-between select-none">
+      <div class="flex items-center gap-2.5">
+        <!-- Ikon mini MATLAB / Sinyal -->
+        <div class="w-4 h-4 rounded-sm bg-gradient-to-tr from-[#0072bd] to-[#d95319] flex items-center justify-center shadow-xs">
+          <svg class="w-3 h-3 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M3 17l4-8 4 5 5-9 5 12" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h1 class="text-[13.5px] font-medium text-[#1f2937] tracking-tight">
+          Simulasi PID, Sensor Noise &amp; Sinyal Kontrol
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-3 text-xs text-[#64748b]">
+        <span class="hidden sm:inline-block font-mono text-[11px] bg-white/80 border border-slate-300 px-2 py-0.5 rounded">
+          Solver: RK4 (dt = 0.005s)
+        </span>
+        <div class="flex items-center gap-1.5 opacity-75">
+          <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Konten Utama: Panel Kiri + Area Grafik Kanan -->
+    <div class="flex flex-col lg:flex-row flex-1 p-2.5 sm:p-3 gap-3 bg-[#f0f0f0]">
+      
+      <!-- PANEL KIRI: Konfigurasi Sistem & PID -->
+      <aside class="w-full lg:w-[330px] xl:w-[345px] shrink-0 bg-[#f4f4f4] border border-[#b4b4b4] rounded-[3px] p-3 flex flex-col justify-between relative">
+        <!-- Label Judul Fieldset bergaya MATLAB -->
+        <div class="text-[11.5px] font-semibold text-[#1e293b] -mt-1 mb-2.5 pb-1 border-b border-[#dcdcdc]">
+          Konfigurasi Sistem &amp; PID
+        </div>
+
+        <div class="space-y-3">
+          <!-- Dropdown Model Plant -->
+          <div>
+            <label for="plantSelect" class="block text-[11.5px] font-semibold text-[#1e293b] mb-1">
+              Model Plant (Sistem):
+            </label>
+            <select id="plantSelect" class="w-full bg-white border border-[#9eb0c2] hover:border-[#0072bd] focus:border-[#0072bd] focus:outline-none rounded-[3px] px-2 py-1 text-[12px] text-[#0f172a] shadow-2xs transition">
+              <option value="ord2_std" selected>Orde-2 Standar: 1/(s^2 + 2s + 1)</option>
+              <option value="ord1">Orde-1: 1/(s + 1)</option>
+              <option value="ord2_under">Orde-2 Underdamped: 1/(s^2 + 0.5s + 1)</option>
+              <option value="ord3_lag">Orde-3 / Lag: 1/(s^3 + 3s^2 + 3s + 1)</option>
+            </select>
+          </div>
+
+          <!-- Dropdown Tema Warna Grafik -->
+          <div>
+            <label for="themeSelect" class="block text-[11.5px] font-semibold text-[#1e293b] mb-1">
+              Tema Warna Grafik:
+            </label>
+            <select id="themeSelect" class="w-full bg-white border border-[#9eb0c2] hover:border-[#0072bd] focus:border-[#0072bd] focus:outline-none rounded-[3px] px-2 py-1 text-[12px] text-[#0f172a] shadow-2xs transition">
+              <option value="light" selected>Terang (Classic Light)</option>
+              <option value="oscilloscope">Osiloskop (Hijau Neon)</option>
+              <option value="dark">Gelap Modern (Dark Mode)</option>
+            </select>
+          </div>
+
+          <!-- Checkbox Sensor Noise & Gangguan Beban -->
+          <div class="space-y-1.5 pt-0.5">
+            <label class="flex items-center gap-2 cursor-pointer select-none text-[11.5px] text-[#1e293b]">
+              <input id="noiseCheck" type="checkbox" class="w-3.5 h-3.5 accent-[#0072bd] rounded-xs border-gray-400 cursor-pointer" />
+              <span>Aktifkan Sensor Noise (Acak)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none text-[11.5px] text-[#1e293b]">
+              <input id="disturbCheck" type="checkbox" class="w-3.5 h-3.5 accent-[#0072bd] rounded-xs border-gray-400 cursor-pointer" />
+              <span>Gangguan Beban Eksternal (t = 8 dtk)</span>
+            </label>
+          </div>
+
+          <!-- Slider Kp -->
+          <div class="pt-0.5">
+            <div class="flex justify-between items-center mb-1">
+              <label for="kpSlider" class="text-[11.5px] font-semibold text-[#1e293b]">Kp (Proportional):</label>
+              <span id="kpVal" class="text-[11.5px] font-mono text-[#0f172a]">8.00</span>
+            </div>
+            <input id="kpSlider" type="range" min="0" max="20" step="0.05" value="8.00" class="matlab-slider" />
+            <div id="kpTicks" class="tick-container"></div>
+          </div>
+
+          <!-- Slider Ki -->
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="kiSlider" class="text-[11.5px] font-semibold text-[#1e293b]">Ki (Integral):</label>
+              <span id="kiVal" class="text-[11.5px] font-mono text-[#0f172a]">3.00</span>
+            </div>
+            <input id="kiSlider" type="range" min="0" max="15" step="0.05" value="3.00" class="matlab-slider" />
+            <div id="kiTicks" class="tick-container"></div>
+          </div>
+
+          <!-- Slider Kd -->
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="kdSlider" class="text-[11.5px] font-semibold text-[#1e293b]">Kd (Derivative):</label>
+              <span id="kdVal" class="text-[11.5px] font-mono text-[#0f172a]">5.00</span>
+            </div>
+            <input id="kdSlider" type="range" min="0" max="10" step="0.05" value="5.00" class="matlab-slider" />
+            <div id="kdTicks" class="tick-container"></div>
+          </div>
+
+          <!-- Slider Tf -->
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="tfSlider" class="text-[11.5px] font-semibold text-[#1e293b]">Tf (Filter Derivative):</label>
+              <span id="tfVal" class="text-[11.5px] font-mono text-[#0f172a]">0.015 dtk</span>
+            </div>
+            <input id="tfSlider" type="range" min="0.015" max="0.5" step="0.001" value="0.015" class="matlab-slider" />
+            <div id="tfTicks" class="tick-container"></div>
+          </div>
+
+          <!-- Karakteristik Respon -->
+          <div class="pt-1 border-t border-[#dcdcdc]">
+            <div class="text-[11.5px] font-semibold text-[#1e293b] mb-1.5">
+              Karakteristik Respon:
+            </div>
+            <div class="grid grid-cols-[105px_1fr] gap-y-1 text-[11.5px] text-[#1e293b] pl-1">
+              <span>Rise Time</span>
+              <span id="metricRise" class="font-mono">: 0.54 dtk</span>
+              <span>Overshoot</span>
+              <span id="metricOvershoot" class="font-mono">: 0.0 %</span>
+              <span>Settling Time</span>
+              <span id="metricSettling" class="font-mono">: 2.80 dtk</span>
+              <span>Error Akhir</span>
+              <span id="metricError" class="font-mono">: 0.0 %</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tombol Reset ke Default -->
+        <div class="mt-4 pt-1">
+          <button id="resetBtn" type="button" class="w-full py-1.5 px-3 bg-gradient-to-b from-[#ffffff] to-[#e6e6e6] hover:from-[#f8fafc] hover:to-[#dce4ec] active:from-[#dcdcdc] active:to-[#ebebeb] border border-[#adadad] rounded-[3px] text-[12px] font-medium text-[#1e293b] shadow-2xs transition cursor-pointer">
+            Reset ke Default
+          </button>
+        </div>
+      </aside>
+
+      <!-- PANEL KANAN: Dua Grafik Interaktif -->
+      <main id="chartsContainer" class="flex-1 bg-white border border-[#b4b4b4] rounded-[3px] p-2.5 sm:p-4 flex flex-col gap-3 min-h-[540px] transition-colors duration-200">
+        
+        <!-- Grafik 1: Respon Output Sistem vs Pembacaan Sensor -->
+        <div class="relative flex-1 min-h-[250px] flex flex-col">
+          <div class="flex items-center justify-between px-2 mb-0.5">
+            <div class="w-6"></div>
+            <h2 id="titleChart1" class="text-[12.5px] sm:text-[13px] font-bold text-[#111827] text-center">
+              1. Respon Output Sistem vs Pembacaan Sensor
+            </h2>
+            <button id="resetZoom1" title="Reset Zoom Grafik 1" class="text-[11px] text-slate-400 hover:text-slate-700 px-1.5 py-0.5 rounded transition cursor-pointer">
+              •••
+            </button>
+          </div>
+          <div class="relative flex-1 w-full">
+            <canvas id="canvasOutput" class="w-full h-full block cursor-crosshair"></canvas>
+          </div>
+        </div>
+
+        <!-- Grafik 2: Sinyal Kontrol Aktuator u(t) -->
+        <div class="relative flex-1 min-h-[250px] flex flex-col">
+          <div class="flex items-center justify-between px-2 mb-0.5">
+            <div class="w-6"></div>
+            <h2 id="titleChart2" class="text-[12.5px] sm:text-[13px] font-bold text-[#111827] text-center">
+              2. Sinyal Kontrol Aktuator u(t) — Efek Peredaman Noise oleh Tf
+            </h2>
+            <button id="resetZoom2" title="Reset Zoom Grafik 2" class="text-[11px] text-slate-400 hover:text-slate-700 px-1.5 py-0.5 rounded transition cursor-pointer">
+              •••
+            </button>
+          </div>
+          <div class="relative flex-1 w-full">
+            <canvas id="canvasControl" class="w-full h-full block cursor-crosshair"></canvas>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Tooltip Melayang untuk Hover Grafik -->
+  <div id="chartTooltip" class="fixed pointer-events-none hidden z-50 px-2.5 py-1.5 rounded shadow-lg text-[11px] font-mono border backdrop-blur-xs transition-opacity duration-75"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * SIMULASI KENDALI PID, SENSOR NOISE & SINYAL KONTROL AKTUATOR
+     * Menggunakan Solver Runge-Kutta Orde-4 (RK4) dengan dt = 0.005 detik
+     * ============================================================================
+     */
+
+    // Parameter Simulasi Tetap
+    const DT = 0.005;       // Step waktu 5 ms
+    const T_MAX = 15.0;     // Durasi simulasi 15 detik
+    const N_STEPS = Math.round(T_MAX / DT);
+    const SETPOINT = 1.0;
+
+    // Pre-generate derau Gaussian deterministik (Box-Muller) agar saat slider digeser
+    // bentuk acaknya konsisten namun terasa hidup dan realistis.
+    const noiseBuffer = new Float64Array(N_STEPS + 2);
+    (function generateNoiseBuffer() {
+      let seed = 42197;
+      function rand() {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      }
+      for (let i = 0; i < noiseBuffer.length; i++) {
+        const u1 = Math.max(1e-7, rand());
+        const u2 = rand();
+        const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+        noiseBuffer[i] = z0 * 0.028; // Standar deviasi noise sensor ~2.8%
+      }
+    })();
+
+    // State Aplikasi
+    const state = {
+      plant: 'ord2_std',
+      theme: 'light',
+      noiseActive: false,
+      disturbanceActive: false,
+      kp: 8.00,
+      ki: 3.00,
+      kd: 5.00,
+      tf: 0.015,
+      // Data hasil simulasi
+      time: new Float64Array(N_STEPS + 1),
+      yActual: new Float64Array(N_STEPS + 1),
+      ySensor: new Float64Array(N_STEPS + 1),
+      uSignal: new Float64Array(N_STEPS + 1),
+      // State interaksi hover/zoom
+      hoverIndex: -1,
+      activeChart: null,
+      zoom1: null, // { tMin, tMax }
+      zoom2: null
+    };
+
+    // Konfigurasi Tema Warna Grafik
+    const THEMES = {
+      light: {
+        containerBg: '#ffffff',
+        plotBg: '#ffffff',
+        axisColor: '#262626',
+        gridColor: '#e5e7eb',
+        textColor: '#111827',
+        subTextColor: '#374151',
+        setpointColor: '#d95319',      // Oranye khas MATLAB
+        outputColor: '#0072bd',        // Biru khas MATLAB
+        sensorColor: 'rgba(100, 116, 139, 0.42)',
+        controlColor: '#7e2f8e',       // Ungu khas MATLAB
+        legendBg: 'rgba(255, 255, 255, 0.94)',
+        legendBorder: '#8c8c8c',
+        tooltipBg: 'rgba(255, 255, 255, 0.96)',
+        tooltipBorder: '#94a3b8',
+        tooltipText: '#0f172a',
+        crosshair: 'rgba(15, 23, 42, 0.35)'
+      },
+      oscilloscope: {
+        containerBg: '#07130b',
+        plotBg: '#040d07',
+        axisColor: '#22c55e',
+        gridColor: 'rgba(34, 197, 94, 0.16)',
+        textColor: '#4ade80',
+        subTextColor: '#86efac',
+        setpointColor: '#facc15',      // Kuning neon
+        outputColor: '#00ff66',        // Hijau neon terang
+        sensorColor: 'rgba(74, 222, 128, 0.32)',
+        controlColor: '#38bdf8',       // Cyan terang
+        legendBg: 'rgba(4, 18, 9, 0.9)',
+        legendBorder: '#15803d',
+        tooltipBg: 'rgba(4, 18, 9, 0.95)',
+        tooltipBorder: '#22c55e',
+        tooltipText: '#bbf7d0',
+        crosshair: 'rgba(74, 222, 128, 0.45)'
+      },
+      dark: {
+        containerBg: '#181c24',
+        plotBg: '#12151c',
+        axisColor: '#94a3b8',
+        gridColor: '#262d3d',
+        textColor: '#f1f5f9',
+        subTextColor: '#cbd5e1',
+        setpointColor: '#fb923c',
+        outputColor: '#38bdf8',
+        sensorColor: 'rgba(148, 163, 184, 0.35)',
+        controlColor: '#c084fc',
+        legendBg: 'rgba(24, 28, 36, 0.92)',
+        legendBorder: '#475569',
+        tooltipBg: 'rgba(15, 23, 42, 0.95)',
+        tooltipBorder: '#475569',
+        tooltipText: '#f8fafc',
+        crosshair: 'rgba(226, 232, 240, 0.35)'
+      }
+    };
+
+    /**
+     * Membuat tanda skala (ticks) di bawah masing-masing slider agar mirip persis dengan MATLAB
+     */
+    function buildSliderTicks(containerId, min, max, majorValues, minorSubdivisions = 2) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+
+      majorValues.forEach((val, idx) => {
+        const pct = ((val - min) / (max - min)) * 100;
+        const tick = document.createElement('div');
+        tick.className = 'tick-mark major';
+        tick.style.left = `${pct}%`;
+        container.appendChild(tick);
+
+        const label = document.createElement('div');
+        label.className = 'tick-label';
+        label.style.left = `${pct}%`;
+        // Format label sesuai gambar
+        label.textContent = Number.isInteger(val) ? val.toString() : parseFloat(val.toFixed(4)).toString();
+        container.appendChild(label);
+
+        // Tambahkan minor ticks di antara major ticks
+        if (idx < majorValues.length - 1 && minorSubdivisions > 1) {
+          const nextVal = majorValues[idx + 1];
+          for (let m = 1; m < minorSubdivisions; m++) {
+            const mVal = val + ((nextVal - val) * m) / minorSubdivisions;
+            const mPct = ((mVal - min) / (max - min)) * 100;
+            const mTick = document.createElement('div');
+            mTick.className = 'tick-mark minor';
+            mTick.style.left = `${mPct}%`;
+            container.appendChild(mTick);
+          }
+        }
+      });
+    }
+
+    // Inisialisasi skala tick persis sesuai gambar
+    buildSliderTicks('kpTicks', 0, 20, [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20], 4);
+    buildSliderTicks('kiTicks', 0, 15, [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.5, 12, 13.5, 15], 3);
+    buildSliderTicks('kdTicks', 0, 10, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 4);
+    buildSliderTicks('tfTicks', 0.015, 0.5, [0.015, 0.0958, 0.1766, 0.2574, 0.3382, 0.419, 0.5], 4);
+
+    /**
+     * ============================================================================
+     * INTI SOLVER NUMERIK RUNGE-KUTTA ORDE-4 (RK4)
+     * ============================================================================
+     * Model PID dengan Filter Derivative Orde-1:
+     *   C(s) = Kp + Ki/s + (Kd * s) / (Tf * s + 1)
+     * Dalam domain waktu menggunakan state filter x_f:
+     *   dx_f/dt = (e - x_f) / Tf
+     *   u_D = (Kd / Tf) * (e - x_f)
+     *   d(integral)/dt = e
+     *   u(t) = Kp * e + Ki * integral + u_D
+     *
+     * Catatan penting untuk step input r(t) = 1 pada t = 0:
+     * Pada sistem kontrol praktis & MATLAB PID dengan derivative filter,
+     * lonjakan awal (derivative kick) dari e(0)=1 menghasilkan pulsa u_D(0) = Kd/Tf
+     * (untuk Kd=5, Tf=0.015 -> 5/0.015 = 333.33, persis terlihat pada Grafik 2 di gambar
+     * yang puncaknya mencapai ~333 pada t = 0!).
+     */
+    function runSimulation() {
+      const { plant, noiseActive, disturbanceActive, kp, ki, kd, tf } = state;
+
+      // State sistem:
+      // x[0] = y (posisi/output plant)
+      // x[1] = dy/dt (kecepatan - untuk orde 2 & 3)
+      // x[2] = d2y/dt2 (percepatan - untuk orde 3)
+      // x[3] = int_e (integral error)
+      // x[4] = x_f (state filter derivative)
+      let x = [0.0, 0.0, 0.0, 0.0, 0.0];
+
+      // Fungsi turunan state dx/dt = f(x, u_total)
+      function plantDerivatives(st, uActuator, dLoad) {
+        const uEff = uActuator + dLoad;
+        if (plant === 'ord1') {
+          // dy/dt + y = uEff
+          return [uEff - st[0], 0, 0];
+        } else if (plant === 'ord2_std') {
+          // d2y/dt2 + 2*dy/dt + y = uEff
+          return [st[1], uEff - 2.0 * st[1] - st[0], 0];
+        } else if (plant === 'ord2_under') {
+          // d2y/dt2 + 0.5*dy/dt + y = uEff
+          return [st[1], uEff - 0.5 * st[1] - st[0], 0];
+        } else {
+          // ord3_lag: d3y/dt3 + 3*d2y/dt2 + 3*dy/dt + y = uEff
+          return [st[1], st[2], uEff - 3.0 * st[2] - 3.0 * st[1] - st[0]];
+        }
+      }
+
+      for (let i = 0; i <= N_STEPS; i++) {
+        const t = i * DT;
+        state.time[i] = t;
+
+        // Pembacaan sensor = output fisik aktual + sensor noise (jika aktif)
+        const nVal = noiseActive ? noiseBuffer[i] : 0.0;
+        const yPhys = x[0];
+        const ySens = yPhys + nVal;
+
+        state.yActual[i] = yPhys;
+        state.ySensor[i] = ySens;
+
+        // Hitung error berdasarkan pembacaan sensor
+        const err = SETPOINT - ySens;
+
+        // Sinyal Kontrol PID dengan Filter Derivative
+        const uP = kp * err;
+        const uI = ki * x[3];
+        const uD = (kd / tf) * (err - x[4]);
+        const uTotal = uP + uI + uD;
+
+        state.uSignal[i] = uTotal;
+
+        if (i === N_STEPS) break;
+
+        // Gangguan beban eksternal (step disturbance -0.35 pada t >= 8.0 dtk)
+        const dLoad = (disturbanceActive && t >= 8.0) ? -0.35 : 0.0;
+
+        // Integrasi RK4 untuk Plant + Kontroler
+        // Untuk menjaga akurasi sinyal noise berfrekuensi tinggi pada filter Tf,
+        // error dipegang konstan selama satu langkah sampling DT (Zero-Order Hold pada ADC sensor)
+        // sementara dinamika kontinu plant dan filter diintegrasikan dengan RK4.
+        function stepDeriv(st) {
+          const eCurr = SETPOINT - (st[0] + nVal);
+          const uD_curr = (kd / tf) * (eCurr - st[4]);
+          const u_curr = kp * eCurr + ki * st[3] + uD_curr;
+          const pDer = plantDerivatives(st, u_curr, dLoad);
+          const dInt = eCurr;
+          const dXf = (eCurr - st[4]) / tf;
+          return [pDer[0], pDer[1], pDer[2], dInt, dXf];
+        }
+
+        const k1 = stepDeriv(x);
+        const x2 = x.map((v, idx) => v + 0.5 * DT * k1[idx]);
+        const k2 = stepDeriv(x2);
+        const x3 = x.map((v, idx) => v + 0.5 * DT * k2[idx]);
+        const k3 = stepDeriv(x3);
+        const x4 = x.map((v, idx) => v + DT * k3[idx]);
+        const k4 = stepDeriv(x4);
+
+        for (let idx = 0; idx < 5; idx++) {
+          x[idx] += (DT / 6.0) * (k1[idx] + 2 * k2[idx] + 2 * k3[idx] + k4[idx]);
+        }
+      }
+
+      computeStepMetrics();
+      renderCharts();
+    }
+
+    /**
+     * Menghitung Karakteristik Respon Step:
+     * - Rise Time (10% -> 90% dari setpoint)
+     * - Overshoot (%)
+     * - Settling Time (pita toleransi ±2% dari setpoint)
+     * - Error Akhir (%)
+     */
+    function computeStepMetrics() {
+      const y = state.yActual;
+      const t = state.time;
+
+      // Cari puncak maksimum (sebelum t = 8s jika gangguan aktif, atau seluruh rentang)
+      const evalEndIdx = state.disturbanceActive ? Math.floor(8.0 / DT) : N_STEPS;
+      let yMax = -Infinity;
+      for (let i = 0; i <= evalEndIdx; i++) {
+        if (y[i] > yMax) yMax = y[i];
+      }
+
+      // 1. Rise Time (10% ke 90% dari Setpoint = 1.0)
+      let t10 = null;
+      let t90 = null;
+      for (let i = 1; i <= evalEndIdx; i++) {
+        if (t10 === null && y[i] >= 0.1 * SETPOINT) {
+          // Interpolasi linear
+          const frac = (0.1 * SETPOINT - y[i - 1]) / (y[i] - y[i - 1] || 1e-9);
+          t10 = t[i - 1] + frac * DT;
+        }
+        if (t90 === null && y[i] >= 0.9 * SETPOINT) {
+          const frac = (0.9 * SETPOINT - y[i - 1]) / (y[i] - y[i - 1] || 1e-9);
+          t90 = t[i - 1] + frac * DT;
+          break;
+        }
+      }
+      const riseTime = (t10 !== null && t90 !== null) ? Math.max(0, t90 - t10) : null;
+
+      // 2. Overshoot (%)
+      const overshoot = Math.max(0, ((yMax - SETPOINT) / SETPOINT) * 100);
+
+      // 3. Settling Time (waktu terakhir keluar dari pita ±2% setpoint)
+      const band = 0.02 * SETPOINT;
+      let settlingTime = 0;
+      let settled = true;
+      for (let i = evalEndIdx; i >= 0; i--) {
+        if (Math.abs(y[i] - SETPOINT) > band) {
+          if (i === evalEndIdx) {
+            settled = false;
+          } else {
+            settlingTime = t[i + 1];
+          }
+          break;
+        }
+      }
+
+      // 4. Error Akhir (%) pada akhir simulasi (t = 15s)
+      const finalError = Math.abs((SETPOINT - y[N_STEPS]) / SETPOINT) * 100;
+
+      // Update UI
+      document.getElementById('metricRise').textContent =
+        riseTime !== null ? `: ${riseTime.toFixed(2)} dtk` : ': > 15.0 dtk';
+      document.getElementById('metricOvershoot').textContent =
+        `: ${overshoot.toFixed(1)} %`;
+      document.getElementById('metricSettling').textContent =
+        settled ? `: ${settlingTime.toFixed(2)} dtk` : ': > 15.0 dtk';
+      document.getElementById('metricError').textContent =
+        `: ${finalError.toFixed(1)} %`;
+    }
+
+    /**
+     * ============================================================================
+     * RENDERING GRAFIK KUALITAS TINGGI PADA HTML5 CANVAS (HiDPI / Retina Ready)
+     * ============================================================================
+     */
+    function niceTicks(min, max, targetCount = 5) {
+      if (Math.abs(max - min) < 1e-9) {
+        return [min - 1, min, min + 1];
+      }
+      const range = max - min;
+      const roughStep = range / (targetCount - 1);
+      const mag = Math.pow(10, Math.floor(Math.log10(roughStep)));
+      const residual = roughStep / mag;
+      let niceStep;
+      if (residual <= 1.2) niceStep = 1 * mag;
+      else if (residual <= 2.5) niceStep = 2 * mag;
+      else if (residual <= 5.5) niceStep = 5 * mag;
+      else niceStep = 10 * mag;
+
+      const tickMin = Math.floor(min / niceStep) * niceStep;
+      const tickMax = Math.ceil(max / niceStep) * niceStep;
+      const ticks = [];
+      for (let v = tickMin; v <= tickMax + niceStep * 0.5; v += niceStep) {
+        ticks.push(parseFloat(v.toPrecision(10)));
+      }
+      return { ticks, min: tickMin, max: tickMax };
+    }
+
+    function setupCanvasDPI(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width: rect.width, height: rect.height };
+    }
+
+    function drawChart1() {
+      const canvas = document.getElementById('canvasOutput');
+      const { ctx, width, height } = setupCanvasDPI(canvas);
+      const th = THEMES[state.theme];
+
+      ctx.clearRect(0, 0, width, height);
+
+      const pad = { top: 10, right: 20, bottom: 26, left: 54 };
+      const plotW = Math.max(50, width - pad.left - pad.right);
+      const plotH = Math.max(50, height - pad.top - pad.bottom);
+
+      // Tentukan rentang sumbu X
+      const tMin = state.zoom1 ? state.zoom1.tMin : 0;
+      const tMax = state.zoom1 ? state.zoom1.tMax : 15;
+
+      // Tentukan rentang sumbu Y (default 0 sampai 2 seperti gambar, menyesuaikan jika melebihi)
+      let dataMin = 0;
+      let dataMax = 2.0;
+      for (let i = 0; i <= N_STEPS; i++) {
+        const val = state.noiseActive ? state.ySensor[i] : state.yActual[i];
+        if (val > dataMax - 0.1) dataMax = Math.ceil((val + 0.15) * 2) / 2;
+        if (val < dataMin) dataMin = Math.floor((val - 0.1) * 2) / 2;
+      }
+      const yInfo = (dataMin === 0 && dataMax === 2.0)
+        ? { ticks: [0, 0.5, 1, 1.5, 2], min: 0, max: 2 }
+        : niceTicks(dataMin, dataMax, 5);
+
+      const xToPx = (t) => pad.left + ((t - tMin) / (tMax - tMin)) * plotW;
+      const yToPx = (y) => pad.top + plotH - ((y - yInfo.min) / (yInfo.max - yInfo.min)) * plotH;
+
+      // Simpan metadata koordinat untuk hover
+      canvas._meta = { pad, plotW, plotH, tMin, tMax, yMin: yInfo.min, yMax: yInfo.max, xToPx, yToPx };
+
+      // Background area plot
+      ctx.fillStyle = th.plotBg;
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
+
+      // Grid horizontal & vertikal halus
+      ctx.strokeStyle = th.gridColor;
+      ctx.lineWidth = 1;
+      yInfo.ticks.forEach((yv) => {
+        const py = yToPx(yv);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + plotW, py);
+        ctx.stroke();
+      });
+
+      const xTicks = niceTicks(tMin, tMax, 4).ticks;
+      xTicks.forEach((tv) => {
+        if (tv < tMin - 1e-6 || tv > tMax + 1e-6) return;
+        const px = xToPx(tv);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + plotH);
+        ctx.stroke();
+      });
+
+      // Clip ke dalam area plot
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // 1. Plot Pembacaan Sensor (jika Sensor Noise aktif)
+      if (state.noiseActive) {
+        ctx.strokeStyle = th.sensorColor;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        for (let i = 0; i <= N_STEPS; i++) {
+          const t = state.time[i];
+          if (t < tMin || t > tMax) continue;
+          const px = xToPx(t);
+          const py = yToPx(state.ySensor[i]);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      // 2. Plot Garis Setpoint (putus-putus oranye)
+      ctx.strokeStyle = th.setpointColor;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pad.left, yToPx(SETPOINT));
+      ctx.lineTo(pad.left + plotW, yToPx(SETPOINT));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3. Plot Output Fisik Aktual (garis biru solid tebal)
+      ctx.strokeStyle = th.outputColor;
+      ctx.lineWidth = 2.0;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= N_STEPS; i++) {
+        const t = state.time[i];
+        if (t < tMin || t > tMax) continue;
+        const px = xToPx(t);
+        const py = yToPx(state.yActual[i]);
+        if (!started) {
+          ctx.moveTo(px, py);
+          started = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+
+      // Garis indikator gangguan beban t = 8 dtk jika aktif
+      if (state.disturbanceActive && 8.0 >= tMin && 8.0 <= tMax) {
+        const px8 = xToPx(8.0);
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(px8, pad.top);
+        ctx.lineTo(px8, pad.top + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Crosshair hover
+      if (state.hoverIndex >= 0 && state.hoverIndex <= N_STEPS) {
+        const ht = state.time[state.hoverIndex];
+        if (ht >= tMin && ht <= tMax) {
+          const hx = xToPx(ht);
+          ctx.strokeStyle = th.crosshair;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(hx, pad.top);
+          ctx.lineTo(hx, pad.top + plotH);
+          ctx.stroke();
+
+          // Titik sorot pada kurva output
+          const hy = yToPx(state.yActual[state.hoverIndex]);
+          ctx.fillStyle = th.outputColor;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+
+      // Sumbu L (Kiri dan Bawah bergaya MATLAB)
+      ctx.strokeStyle = th.axisColor;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top);
+      ctx.lineTo(pad.left, pad.top + plotH);
+      ctx.lineTo(pad.left + plotW, pad.top + plotH);
+      ctx.stroke();
+
+      // Label Tick Y
+      ctx.fillStyle = th.subTextColor;
+      ctx.font = '10.5px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      yInfo.ticks.forEach((yv) => {
+        const py = yToPx(yv);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + 4, py);
+        ctx.stroke();
+        ctx.fillText(Number.isInteger(yv) ? yv.toString() : yv.toFixed(1), pad.left - 6, py);
+      });
+
+      // Label Tick X
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      xTicks.forEach((tv) => {
+        if (tv < tMin - 1e-6 || tv > tMax + 1e-6) return;
+        const px = xToPx(tv);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top + plotH);
+        ctx.lineTo(px, pad.top + plotH - 4);
+        ctx.stroke();
+        ctx.fillText(Number.isInteger(tv) ? tv.toString() : tv.toFixed(1), px, pad.top + plotH + 5);
+      });
+
+      // Label Sumbu Y Vertikal
+      ctx.save();
+      ctx.translate(15, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = th.textColor;
+      ctx.font = '500 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Posisi / Amplitudo', 0, 0);
+      ctx.restore();
+
+      // Kotak Legenda di Pojok Kanan Bawah
+      const legendItems = [
+        { label: 'Setpoint', color: th.setpointColor, dash: [5, 3], width: 1.6 },
+        ...(state.noiseActive
+          ? [{ label: 'Pembacaan Sensor', color: th.sensorColor, dash: [], width: 1.4 }]
+          : []),
+        { label: 'Output Fisik Aktual', color: th.outputColor, dash: [], width: 2.0 }
+      ];
+
+      ctx.font = '10.5px Inter, sans-serif';
+      let maxLabelW = 0;
+      legendItems.forEach((it) => {
+        const w = ctx.measureText(it.label).width;
+        if (w > maxLabelW) maxLabelW = w;
+      });
+
+      const legW = maxLabelW + 42;
+      const legH = legendItems.length * 17 + 10;
+      const legX = pad.left + plotW - legW - 8;
+      const legY = pad.top + plotH - legH - 8;
+
+      ctx.fillStyle = th.legendBg;
+      ctx.strokeStyle = th.legendBorder;
+      ctx.lineWidth = 1;
+      ctx.fillRect(legX, legY, legW, legH);
+      ctx.strokeRect(legX, legY, legW, legH);
+
+      legendItems.forEach((it, idx) => {
+        const itemY = legY + 12 + idx * 17;
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = it.width;
+        ctx.setLineDash(it.dash);
+        ctx.beginPath();
+        ctx.moveTo(legX + 7, itemY);
+        ctx.lineTo(legX + 27, itemY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = th.textColor;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(it.label, legX + 33, itemY);
+      });
+    }
+
+    function drawChart2() {
+      const canvas = document.getElementById('canvasControl');
+      const { ctx, width, height } = setupCanvasDPI(canvas);
+      const th = THEMES[state.theme];
+
+      ctx.clearRect(0, 0, width, height);
+
+      const pad = { top: 10, right: 20, bottom: 38, left: 54 };
+      const plotW = Math.max(50, width - pad.left - pad.right);
+      const plotH = Math.max(50, height - pad.top - pad.bottom);
+
+      const tMin = state.zoom2 ? state.zoom2.tMin : 0;
+      const tMax = state.zoom2 ? state.zoom2.tMax : 15;
+
+      // Cari min & max sinyal kontrol u(t)
+      let uMin = Infinity;
+      let uMax = -Infinity;
+      for (let i = 0; i <= N_STEPS; i++) {
+        const t = state.time[i];
+        if (t < tMin || t > tMax) continue;
+        const val = state.uSignal[i];
+        if (val < uMin) uMin = val;
+        if (val > uMax) uMax = val;
+      }
+      if (!isFinite(uMin) || !isFinite(uMax)) {
+        uMin = -50;
+        uMax = 350;
+      }
+
+      // Pastikan rentang Y selalu mencakup sedikit di bawah 0 seperti gambar (-50..350)
+      uMin = Math.min(uMin, -15);
+      uMax = Math.max(uMax, 20);
+      const yInfo = niceTicks(uMin, uMax, 7);
+
+      const xToPx = (t) => pad.left + ((t - tMin) / (tMax - tMin)) * plotW;
+      const yToPx = (y) => pad.top + plotH - ((y - yInfo.min) / (yInfo.max - yInfo.min)) * plotH;
+
+      canvas._meta = { pad, plotW, plotH, tMin, tMax, yMin: yInfo.min, yMax: yInfo.max, xToPx, yToPx };
+
+      // Background plot
+      ctx.fillStyle = th.plotBg;
+      ctx.fillRect(pad.left, pad.top, plotW, plotH);
+
+      // Grid
+      ctx.strokeStyle = th.gridColor;
+      ctx.lineWidth = 1;
+      yInfo.ticks.forEach((yv) => {
+        const py = yToPx(yv);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + plotW, py);
+        ctx.stroke();
+      });
+
+      const xTicks = niceTicks(tMin, tMax, 4).ticks;
+      xTicks.forEach((tv) => {
+        if (tv < tMin - 1e-6 || tv > tMax + 1e-6) return;
+        const px = xToPx(tv);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + plotH);
+        ctx.stroke();
+      });
+
+      // Plot kurva u(t)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      ctx.strokeStyle = th.controlColor;
+      ctx.lineWidth = state.noiseActive ? 1.25 : 1.75;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= N_STEPS; i++) {
+        const t = state.time[i];
+        if (t < tMin || t > tMax) continue;
+        const px = xToPx(t);
+        const py = yToPx(state.uSignal[i]);
+        if (!started) {
+          ctx.moveTo(px, py);
+          started = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+
+      // Crosshair hover
+      if (state.hoverIndex >= 0 && state.hoverIndex <= N_STEPS) {
+        const ht = state.time[state.hoverIndex];
+        if (ht >= tMin && ht <= tMax) {
+          const hx = xToPx(ht);
+          ctx.strokeStyle = th.crosshair;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(hx, pad.top);
+          ctx.lineTo(hx, pad.top + plotH);
+          ctx.stroke();
+
+          const hy = yToPx(state.uSignal[state.hoverIndex]);
+          ctx.fillStyle = th.controlColor;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+
+      // Sumbu L
+      ctx.strokeStyle = th.axisColor;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top);
+      ctx.lineTo(pad.left, pad.top + plotH);
+      ctx.lineTo(pad.left + plotW, pad.top + plotH);
+      ctx.stroke();
+
+      // Label Tick Y
+      ctx.fillStyle = th.subTextColor;
+      ctx.font = '10.5px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      yInfo.ticks.forEach((yv) => {
+        const py = yToPx(yv);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + 4, py);
+        ctx.stroke();
+        ctx.fillText(Math.abs(yv) >= 10 || Number.isInteger(yv) ? yv.toFixed(0) : yv.toFixed(1), pad.left - 6, py);
+      });
+
+      // Label Tick X
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      xTicks.forEach((tv) => {
+        if (tv < tMin - 1e-6 || tv > tMax + 1e-6) return;
+        const px = xToPx(tv);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top + plotH);
+        ctx.lineTo(px, pad.top + plotH - 4);
+        ctx.stroke();
+        ctx.fillText(Number.isInteger(tv) ? tv.toString() : tv.toFixed(1), px, pad.top + plotH + 5);
+      });
+
+      // Label Sumbu Y Vertikal
+      ctx.save();
+      ctx.translate(15, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = th.textColor;
+      ctx.font = '500 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Sinyal Kontrol (u)', 0, 0);
+      ctx.restore();
+
+      // Label Sumbu X Bawah
+      ctx.fillStyle = th.textColor;
+      ctx.font = '500 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Waktu (detik)', pad.left + plotW / 2, pad.top + plotH + 21);
+    }
+
+    function applyThemeColors() {
+      const th = THEMES[state.theme];
+      const container = document.getElementById('chartsContainer');
+      const t1 = document.getElementById('titleChart1');
+      const t2 = document.getElementById('titleChart2');
+
+      container.style.backgroundColor = th.containerBg;
+      t1.style.color = th.textColor;
+      t2.style.color = th.textColor;
+    }
+
+    function renderCharts() {
+      applyThemeColors();
+      drawChart1();
+      drawChart2();
+    }
+
+    /**
+     * ============================================================================
+     * INTERAKSI HOVER TOOLTIP & ZOOM (MOUSE WHEEL / DOUBLE CLICK)
+     * ============================================================================
+     */
+    function attachChartInteractions(canvas, zoomKey) {
+      const tooltip = document.getElementById('chartTooltip');
+
+      canvas.addEventListener('mousemove', (e) => {
+        const meta = canvas._meta;
+        if (!meta) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        if (mx >= meta.pad.left && mx <= meta.pad.left + meta.plotW &&
+            my >= meta.pad.top && my <= meta.pad.top + meta.plotH) {
+          const ratio = (mx - meta.pad.left) / meta.plotW;
+          const tHovered = meta.tMin + ratio * (meta.tMax - meta.tMin);
+          const idx = Math.min(N_STEPS, Math.max(0, Math.round(tHovered / DT)));
+
+          state.hoverIndex = idx;
+          renderCharts();
+
+          const th = THEMES[state.theme];
+          tooltip.style.backgroundColor = th.tooltipBg;
+          tooltip.style.borderColor = th.tooltipBorder;
+          tooltip.style.color = th.tooltipText;
+          tooltip.classList.remove('hidden');
+
+          const tStr = state.time[idx].toFixed(3);
+          const yStr = state.yActual[idx].toFixed(4);
+          const sStr = state.ySensor[idx].toFixed(4);
+          const uStr = state.uSignal[idx].toFixed(2);
+
+          tooltip.innerHTML = `
+            <div class="font-semibold mb-0.5">t = ${tStr} dtk</div>
+            <div>Output y(t) : <b>${yStr}</b></div>
+            ${state.noiseActive ? `<div>Sensor y_s(t): <b>${sStr}</b></div>` : ''}
+            <div>Kontrol u(t): <b>${uStr}</b></div>
+            <div class="text-[9.5px] opacity-70 mt-1">Scroll: Zoom • Klik 2x: Reset</div>
+          `;
+
+          // Posisikan tooltip agar tidak keluar layar
+          const tipW = 175;
+          const leftPos = (e.clientX + tipW + 20 > window.innerWidth)
+            ? e.clientX - tipW - 12
+            : e.clientX + 14;
+          tooltip.style.left = `${leftPos}px`;
+          tooltip.style.top = `${Math.max(10, e.clientY - 25)}px`;
+        } else {
+          if (state.hoverIndex !== -1) {
+            state.hoverIndex = -1;
+            renderCharts();
+          }
+          tooltip.classList.add('hidden');
+        }
+      });
+
+      canvas.addEventListener('mouseleave', () => {
+        state.hoverIndex = -1;
+        tooltip.classList.add('hidden');
+        renderCharts();
+      });
+
+      // Zoom sumbu waktu dengan scroll roda mouse
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const meta = canvas._meta;
+        if (!meta) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const ratio = Math.min(1, Math.max(0, (mx - meta.pad.left) / meta.plotW));
+        const tCenter = meta.tMin + ratio * (meta.tMax - meta.tMin);
+
+        const zoomFactor = e.deltaY < 0 ? 0.75 : 1.33;
+        const curSpan = meta.tMax - meta.tMin;
+        const newSpan = Math.min(T_MAX, Math.max(0.25, curSpan * zoomFactor));
+
+        if (newSpan >= T_MAX - 0.01) {
+          state[zoomKey] = null;
+        } else {
+          let newMin = tCenter - ratio * newSpan;
+          let newMax = newMin + newSpan;
+          if (newMin < 0) {
+            newMin = 0;
+            newMax = newSpan;
+          }
+          if (newMax > T_MAX) {
+            newMax = T_MAX;
+            newMin = T_MAX - newSpan;
+          }
+          state[zoomKey] = { tMin: newMin, tMax: newMax };
+        }
+        renderCharts();
+      }, { passive: false });
+
+      // Double click untuk reset zoom
+      canvas.addEventListener('dblclick', () => {
+        state[zoomKey] = null;
+        renderCharts();
+      });
+    }
+
+    /**
+     * ============================================================================
+     * EVENT LISTENERS KONTROL PANEL KIRI
+     * ============================================================================
+     */
+    const plantSelect = document.getElementById('plantSelect');
+    const themeSelect = document.getElementById('themeSelect');
+    const noiseCheck = document.getElementById('noiseCheck');
+    const disturbCheck = document.getElementById('disturbCheck');
+
+    const kpSlider = document.getElementById('kpSlider');
+    const kiSlider = document.getElementById('kiSlider');
+    const kdSlider = document.getElementById('kdSlider');
+    const tfSlider = document.getElementById('tfSlider');
+
+    const kpVal = document.getElementById('kpVal');
+    const kiVal = document.getElementById('kiVal');
+    const kdVal = document.getElementById('kdVal');
+    const tfVal = document.getElementById('tfVal');
+
+    plantSelect.addEventListener('change', (e) => {
+      state.plant = e.target.value;
+      runSimulation();
+    });
+
+    themeSelect.addEventListener('change', (e) => {
+      state.theme = e.target.value;
+      renderCharts();
+    });
+
+    noiseCheck.addEventListener('change', (e) => {
+      state.noiseActive = e.target.checked;
+      runSimulation();
+    });
+
+    disturbCheck.addEventListener('change', (e) => {
+      state.disturbanceActive = e.target.checked;
+      runSimulation();
+    });
+
+    kpSlider.addEventListener('input', (e) => {
+      state.kp = parseFloat(e.target.value);
+      kpVal.textContent = state.kp.toFixed(2);
+      runSimulation();
+    });
+
+    kiSlider.addEventListener('input', (e) => {
+      state.ki = parseFloat(e.target.value);
+      kiVal.textContent = state.ki.toFixed(2);
+      runSimulation();
+    });
+
+    kdSlider.addEventListener('input', (e) => {
+      state.kd = parseFloat(e.target.value);
+      kdVal.textContent = state.kd.toFixed(2);
+      runSimulation();
+    });
+
+    tfSlider.addEventListener('input', (e) => {
+      state.tf = parseFloat(e.target.value);
+      tfVal.textContent = `${state.tf.toFixed(3)} dtk`;
+      runSimulation();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      state.plant = 'ord2_std';
+      state.theme = 'light';
+      state.noiseActive = false;
+      state.disturbanceActive = false;
+      state.kp = 8.00;
+      state.ki = 3.00;
+      state.kd = 5.00;
+      state.tf = 0.015;
+      state.zoom1 = null;
+      state.zoom2 = null;
+
+      plantSelect.value = state.plant;
+      themeSelect.value = state.theme;
+      noiseCheck.checked = false;
+      disturbCheck.checked = false;
+
+      kpSlider.value = state.kp;
+      kiSlider.value = state.ki;
+      kdSlider.value = state.kd;
+      tfSlider.value = state.tf;
+
+      kpVal.textContent = '8.00';
+      kiVal.textContent = '3.00';
+      kdVal.textContent = '5.00';
+      tfVal.textContent = '0.015 dtk';
+
+      runSimulation();
+    });
+
+    document.getElementById('resetZoom1').addEventListener('click', () => {
+      state.zoom1 = null;
+      renderCharts();
+    });
+
+    document.getElementById('resetZoom2').addEventListener('click', () => {
+      state.zoom2 = null;
+      renderCharts();
+    });
+
+    attachChartInteractions(document.getElementById('canvasOutput'), 'zoom1');
+    attachChartInteractions(document.getElementById('canvasControl'), 'zoom2');
+
+    window.addEventListener('resize', renderCharts);
+
+    // Jalankan simulasi awal saat halaman dimuat
+    window.addEventListener('DOMContentLoaded', () => {
+      runSimulation();
+    });
+  </script>
+</body>
+</html>
